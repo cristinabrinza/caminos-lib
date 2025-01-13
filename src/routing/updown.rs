@@ -659,12 +659,12 @@ impl Routing for UpDownDeroutingLazy
 						// si la distancia entre el vecino y el destino es 0, entonces es el router destino
 						if topology.distance(router_index, target_router) == 0
 						{
-							if routing_info.hops > 1 {
+							// if routing_info.hops > 1 {
 								r.extend(self.virtual_channels[1].iter().map(|&vc|CandidateEgress::new(i,vc)));
-							}
-							else {
-								r.extend((0..num_virtual_channels).map(|vc|CandidateEgress::new(i,vc)));
-							}
+							// }
+							// else {
+							// 	r.extend((0..num_virtual_channels).map(|vc|CandidateEgress::new(i,vc)));
+							// }
 						}
 					}
 				}
@@ -672,12 +672,12 @@ impl Routing for UpDownDeroutingLazy
 			2 => { // CASO 3: el router tiene un camino up/down hacia el destino
 				intermediates = self.routing_table.borrow().next_router_1(current_router, target_router);
 				for intermediate in intermediates {
-					if routing_info.hops > 0 {
+					// if routing_info.hops > 0 {
 						r.extend(self.virtual_channels[1].iter().map(|&vc|CandidateEgress::new(intermediate, vc)));
-					}
-					else {
-						r.extend((0..num_virtual_channels).map(|vc|CandidateEgress::new(intermediate,vc)));
-					}
+					// }
+					// else {
+					// 	r.extend((0..num_virtual_channels).map(|vc|CandidateEgress::new(intermediate,vc)));
+					// }
 				}
 			},
 			3 => { // CASO 4: el router actual esta a 3 saltos del destino
