@@ -688,6 +688,7 @@ impl Routing for UpDownDeroutingLazy
 					else {
 						r.extend((0..num_virtual_channels).map(|vc|CandidateEgress::new(intermediate,vc)));
 					}
+					
 				}
 			},
 			3 => { // CASO 4: el router actual esta a 3 saltos del destino
