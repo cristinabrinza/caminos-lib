@@ -17,6 +17,7 @@ pub mod channel_operations;
 pub mod updown;
 pub mod polarized;
 
+use crate::topology::dragonfly::DragonflyDirect;
 use std::cell::RefCell;
 use std::fmt::Debug;
 use std::convert::TryFrom;
@@ -24,13 +25,15 @@ use std::convert::TryFrom;
 use ::rand::{rngs::StdRng,Rng,prelude::SliceRandom};
 
 use crate::config_parser::ConfigurationValue;
-use crate::topology::cartesian::{DOR,O1TURN,ValiantDOR,OmniDimensionalDeroute, DimWAR, GENERALTURN, Valiant4Hamming};
+use crate::topology::cartesian::{DOR, O1TURN, ValiantDOR, OmniDimensionalDeroute, DimWAR, GENERALTURN, Valiant4Hamming, AdaptiveValiantClos};
 use crate::topology::dragonfly::{PAR, Valiant4Dragonfly};
 use crate::topology::{Topology,Location};
 pub use crate::event::Time;
 use quantifiable_derive::Quantifiable;//the derive macro
 use crate::{Plugs};
 pub use crate::error::Error;
+use crate::topology::megafly::MegaflyAD;
+use crate::topology::multistage::UpDownDerouting;
 
 pub use self::basic::*;
 pub use self::extra::*;
@@ -64,6 +67,8 @@ pub struct RoutingInfo
 	pub meta: Option<Vec<RefCell<RoutingInfo>>>,
 	///Arbitrary data with internal mutability.
 	pub auxiliar: RefCell<Option<Box<dyn std::any::Any>>>,
+	///Source server index, optional.
+	pub source_server: Option<usize>,
 }
 
 impl RoutingInfo
@@ -78,6 +83,7 @@ impl RoutingInfo
 			visited_routers: None,
 			meta: None,
 			auxiliar: RefCell::new(None),
+			source_server: None,
 		}
 	}
 }
@@ -418,6 +424,7 @@ pub fn new_routing(arg: RoutingBuilderArgument) -> Box<dyn Routing>
 			"OmniDimensionalDeroute" => Box::new(OmniDimensionalDeroute::new(arg)),
 			"DimWAR" => Box::new(DimWAR::new(arg)),
 			"Valiant4Hamming" => Box::new(Valiant4Hamming::new(arg)),
+			"AdaptiveValiantClos" => Box::new(AdaptiveValiantClos::new(arg)),
 			"Valiant4Dragonfly" => Box::new(Valiant4Dragonfly::new(arg)),
 			"PAR" => Box::new(PAR::new(arg)),
 			"Shortest" => Box::new(Shortest::new(arg)),
@@ -430,13 +437,18 @@ pub fn new_routing(arg: RoutingBuilderArgument) -> Box<dyn Routing>
 			"Stubborn" => Box::new(Stubborn::new(arg)),
 			"UpDown" => Box::new(UpDown::new(arg)),
 			"UpDownStar" => Box::new(ExplicitUpDown::new(arg)),
-			"UpDownDeroutingAlways" => Box::new(UpDownDeroutingAlways::new(arg)),
-			"UpDownDeroutingLazy" => Box::new(UpDownDeroutingLazy::new(arg)),
 			"ChannelsPerHop" => Box::new(ChannelsPerHop::new(arg)),
 			"ChannelsPerHopPerLinkClass" => Box::new(ChannelsPerHopPerLinkClass::new(arg)),
 			"AscendantChannelsWithLinkClass" => Box::new(AscendantChannelsWithLinkClass::new(arg)),
 			"ChannelMap" => Box::new(ChannelMap::new(arg)),
 			"Dragonfly2Colors" => Box::new(crate::topology::dragonfly::Dragonfly2ColorsRouting::new(arg)),
+			"UpDownDeroutingAlways" => Box::new(UpDownDeroutingAlways::new(arg)),
+			"UpDownDeroutingLazy" => Box::new(UpDownDeroutingLazy::new(arg)),
+			"MegaflyAD" => Box::new(MegaflyAD::new(arg)),
+			"AdaptiveStart" => Box::new(AdaptiveStart::new(arg)),
+			"DragonflyDirect" => Box::new(DragonflyDirect::new(arg)),
+			"SubTopologyRouting" => Box::new(SubTopologyRouting::new(arg)),
+			"RegionRouting" => Box::new(RegionRouting::new(arg)),
 			_ => panic!("Unknown Routing {}",cv_name),
 		}
 	}
@@ -680,6 +692,7 @@ impl Routing for SourceAdaptiveRouting
 		self.routing.initialize(topology,rng);
 	}
 }
+
 
 
 
