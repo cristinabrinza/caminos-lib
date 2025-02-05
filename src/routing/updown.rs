@@ -669,7 +669,7 @@ impl Routing for UpDownDeroutingLazy
 					for intermediate in intermediates {
 						r.extend(self.virtual_channels[0].iter().map(|&vc|CandidateEgress::new(intermediate,vc)));
 					}
-				} else {
+				} else if intermediates.len() == 1 && routing_info.hops == 0 {
 					intermediates = self.routing_table.borrow().next_router_3(current_router, target_router, topology);
 					for intermediate in intermediates {
 						r.extend(self.virtual_channels[1].iter().map(|&vc|CandidateEgress::new(intermediate,vc)));
