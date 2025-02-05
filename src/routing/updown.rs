@@ -665,6 +665,7 @@ impl Routing for UpDownDeroutingLazy
 			},
 			2 => {
 				intermediates = self.routing_table.borrow().next_router_1(current_router, target_router);
+				println!("DISTANCE 2, intermediates {:?} and HOPS {}", intermediates, routing_info.hops);
 				if intermediates.len() > 1 {
 					for intermediate in intermediates {
 						r.extend(self.virtual_channels[0].iter().map(|&vc|CandidateEgress::new(intermediate,vc)));
@@ -678,12 +679,14 @@ impl Routing for UpDownDeroutingLazy
 			},
 		    3 => { // CASO 4: el router actual esta a 3 saltos del destino
 				intermediates = self.routing_table.borrow().next_router_2(current_router, target_router, topology);
+				println!("DISTANCE 3, intermediates {:?} and HOPS {}", intermediates, routing_info.hops);
 				for intermediate in intermediates {
 					r.extend(self.virtual_channels[1].iter().map(|&vc|CandidateEgress::new(intermediate,vc)));
 				}
 			},
 			4 => {
 				intermediates = self.routing_table.borrow().next_router_3(current_router, target_router, topology);
+				println!("DISTANCE 4 intermediates {:?} and HOPS {}", intermediates, routing_info.hops);
 				for intermediate in intermediates {
 					r.extend(self.virtual_channels[1].iter().map(|&vc|CandidateEgress::new(intermediate,vc)));
 				}
