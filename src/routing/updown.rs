@@ -637,7 +637,7 @@ impl Routing for UpDownDeroutingLazy
 		let mut r=Vec::with_capacity(num_ports*num_virtual_channels);
 		let distance = topology.distance(current_router, target_router);
 		match distance {
-			0 => { // CASO 1: el router actual es el router destino
+			0 => {
 				let target_server = target_server.expect("target server was not given.");
 				for i in 0..topology.ports(current_router)
 				{
@@ -651,35 +651,42 @@ impl Routing for UpDownDeroutingLazy
 				}
 				unreachable!();
 			},
-			1 => { // CASO 2: el router actual esta a un salto del destino
+			1 => {
 				for i in 0..num_ports
 				{
 					if let (Location::RouterPort{router_index,router_port:_},_link_class)=topology.neighbour(current_router,i)
 					{
 						if topology.distance(router_index, target_router) == 0
 						{
-							r.extend(self.virtual_channels[0].iter().map(|&vc|CandidateEgress::new(i,vc)));
+							if routing_info.hops > 1 {
+								r.extend(self.virtual_channels[0].iter().map(|&vc|CandidateEgress::new(i,vc)));
+							}
+							else {
+								r.extend((0..num_virtual_channels).map(|vc|CandidateEgress::new(i,vc)));
+							}
 						}
 					}
 				}
 			},
 			2 => {
-				//println!("routing_info={:?}",routing_info);
 				intermediates = self.routing_table.borrow().next_router_1(current_router, target_router);
-				//println!("DISTANCE 2, intermediates={:?}, length={} and HOPS={}", intermediates, intermediates.len(), routing_info.hops);
 				if intermediates.len() == 1 && routing_info.hops == 0 {
 					intermediates = self.routing_table.borrow().next_router_3(current_router, target_router, topology);
-					//println!("!!!DISTANCE 2, intermediates={:?}, length={} and HOPS={}", intermediates, intermediates.len(), routing_info.hops);
 					for intermediate in intermediates {
 						r.extend(self.virtual_channels[1].iter().map(|&vc|CandidateEgress::new(intermediate,vc)));
 					}
 				} else {
 					for intermediate in intermediates {
-						r.extend(self.virtual_channels[0].iter().map(|&vc|CandidateEgress::new(intermediate,vc)));
+						if routing_info.hops > 0 {
+							r.extend(self.virtual_channels[0].iter().map(|&vc|CandidateEgress::new(intermediate, vc)));
+						}
+						else {
+							r.extend((0..num_virtual_channels).map(|vc|CandidateEgress::new(intermediate,vc)));
+						}
 					}
 				}
 			},
-		    3 => { // CASO 4: el router actual esta a 3 saltos del destino
+		    3 => {
 				intermediates = self.routing_table.borrow().next_router_2(current_router, target_router, topology);
 				for intermediate in intermediates {
 					r.extend(self.virtual_channels[1].iter().map(|&vc|CandidateEgress::new(intermediate,vc)));
