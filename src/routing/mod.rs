@@ -16,6 +16,8 @@ pub mod channel_operations;
 /// Contains UpDown, UpDownStar.
 pub mod updown;
 pub mod polarized;
+/// Implementations and utilities for source routing.
+pub mod source;
 
 use crate::topology::dragonfly::DragonflyDirect;
 use std::cell::RefCell;
