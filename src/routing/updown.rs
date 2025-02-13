@@ -627,12 +627,17 @@ pub struct UpDownDeroutingLazy
 	virtual_channels: Vec<Vec<usize>>,
 	/// Stages in the multistage, by the default 1.
 	stages: usize,
+	/// The algorithm is adaptive or not based on the number of candidates, by default 0 (false).
+	adaptive: usize,
+	/// Maximum number of updown/updown options a router can have to complement with updown options.
+	options: usize,
 	routing_table: Rc<RefCell<RoutingTable>>,
 }
 impl Routing for UpDownDeroutingLazy
 {
 	fn next(&self, routing_info: &RoutingInfo, topology: &dyn Topology, current_router: usize, target_router: usize, target_server: Option<usize>, num_virtual_channels: usize, _rng: &mut StdRng) -> Result<RoutingNextCandidates, Error> {
 		let mut intermediates = Vec::new();
+		let mut non_minimum_intermediates = Vec::new();
 		let num_ports=topology.ports(current_router);
 		let mut r=Vec::with_capacity(num_ports*num_virtual_channels);
 		let distance = topology.distance(current_router, target_router);
@@ -671,14 +676,20 @@ impl Routing for UpDownDeroutingLazy
 			2 => {
 				intermediates = self.routing_table.borrow().next_router_1(current_router, target_router);
 				if intermediates.len() == 1 && routing_info.hops == 0 {
-					intermediates = self.routing_table.borrow().next_router_3(current_router, target_router, topology);
-					for intermediate in intermediates {
-						r.extend(self.virtual_channels[1].iter().map(|&vc|CandidateEgress::new(intermediate,vc)));
+					non_minimum_intermediates = self.routing_table.borrow().next_router_3(current_router, target_router, topology);
+					for &i in &non_minimum_intermediates {
+						r.extend(self.virtual_channels[1].iter().map(|&vc|CandidateEgress::new(i,vc)));
 					}
-				} else {
+					if non_minimum_intermediates.len() < self.options {
+						for intermediate in intermediates {
+							r.extend((0..num_virtual_channels).map(|vc|CandidateEgress::new(intermediate,vc)));
+						}
+					} 
+				}
+				else {
 					for intermediate in intermediates {
 						if routing_info.hops > 0 {
-							r.extend(self.virtual_channels[0].iter().map(|&vc|CandidateEgress::new(intermediate, vc)));
+							r.extend(self.virtual_channels[0].iter().map(|&vc|CandidateEgress::new(intermediate,vc)));
 						}
 						else {
 							r.extend((0..num_virtual_channels).map(|vc|CandidateEgress::new(intermediate,vc)));
@@ -772,6 +783,8 @@ impl UpDownDeroutingLazy {
         let mut allowed_updowns = None;
         let mut stages = 1usize;
         let mut virtual_channels = None;
+		let mut adaptive = 0usize;
+		let mut options = None;
 		let _routing_table = RoutingTable::new();
 
         if let &ConfigurationValue::Object(ref cv_name, ref cv_pairs) = arg.cv {
@@ -792,6 +805,14 @@ impl UpDownDeroutingLazy {
                         ConfigurationValue::Array(f) => virtual_channels = Some(f.into_iter().map(|a| a.as_array().unwrap().into_iter().map(|b| b.as_usize().unwrap()).collect()).collect()),
                         _ => (),
                     },
+					"adaptive" => match value {
+						&ConfigurationValue::Number(f) => adaptive = f as usize,
+						_ => (),
+					},
+					"options" => match value {
+						&ConfigurationValue::Number(f) => options = Some(f as usize),
+						_ => (),
+					},
                     "legend_name" => (),
                     _ => panic!("Nothing to do with field {} in UpDownDeroutingLazy", name),
                 }
@@ -810,10 +831,16 @@ impl UpDownDeroutingLazy {
 			}
         };
 
+		if adaptive == 1 && options.is_none() {
+            panic!("The 'options' parameter must be provided when 'adaptive' is set to 1");
+        }
+
         UpDownDeroutingLazy {
             allowed_updowns,
             virtual_channels,
             stages,
+			adaptive,
+			options: options.unwrap_or(0),
 			routing_table: Rc::new(RefCell::new(RoutingTable::new())),
         }
     }
