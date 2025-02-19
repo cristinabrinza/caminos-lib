@@ -16,6 +16,10 @@ use crate::routing::prelude::*;
 use crate::topology::{Topology,NeighbourRouterIteratorItem,Location};
 use crate::matrix::Matrix;
 use crate::pattern::Pattern;
+use core::cell::RefCell;
+use crate::routing::source::KShortestPaths;
+use crate::routing::SourceRouting;
+use crate::Plugs;
 
 /**
 Use shortest up/down paths from origin to destination. The up/down paths are understood as provided by `Topology::up_down_distance`.
@@ -520,6 +524,298 @@ impl ExplicitUpDown
 			label_horizontal_otherwise,
 		}
 	}
+}
+
+///Routing for indirect networks which follows up-down routes adaptively.
+#[derive(Debug)]
+pub struct UpDownDeroutingLazy
+{
+	///Maximum number of non-shortest (deroutes) hops to make.
+	allowed_updowns: usize,
+	/// (Optional): VC to take in each UpDown stage. By default one different VC per UpDown path.
+	virtual_channels: Vec<Vec<usize>>,
+	/// Stages in the multistage, by the default 1.
+	stages: usize,
+	/// (Yet to be implemented) The algorithm is adaptive or not based on the number of candidates, by default 0 (false).
+	//adaptive: usize,
+	/// Maximum number of updown/updown options a router can have to complement with updown options.
+	options: usize,
+	ksp: KShortestPaths,
+}
+impl Routing for UpDownDeroutingLazy
+{
+	fn next(&self, routing_info: &RoutingInfo, topology: &dyn Topology, current_router: usize, target_router: usize, target_server: Option<usize>, num_virtual_channels: usize, _rng: &mut StdRng) -> Result<RoutingNextCandidates, Error> {
+		let num_ports=topology.ports(current_router);
+		let mut r=Vec::with_capacity(num_ports*num_virtual_channels);
+		let distance = topology.distance(current_router, target_router);
+		let paths = self.ksp.get_paths(current_router, target_router);
+		match distance {
+			0 => {
+				let target_server = target_server.expect("target server was not given.");
+				for i in 0..topology.ports(current_router)
+				{
+					if let (Location::ServerPort(server),_link_class)=topology.neighbour(current_router,i)
+					{
+						if server==target_server
+						{
+							return Ok(RoutingNextCandidates{candidates:(0..num_virtual_channels).map(|vc|CandidateEgress::new(i,vc)).collect(),idempotent:true});
+						}
+					}
+				}
+				unreachable!();
+			},
+			1 => {
+				for i in 0..num_ports
+				{
+					if let (Location::RouterPort{router_index,router_port:_},_link_class)=topology.neighbour(current_router,i)
+					{
+						if topology.distance(router_index, target_router) == 0
+						{
+							if routing_info.hops > 1 {
+								r.extend(self.virtual_channels[0].iter().map(|&vc| CandidateEgress::new(i,vc)));
+							}
+							else {
+								r.extend((0..num_virtual_channels).map(|vc| CandidateEgress::new(i, vc)));
+							}
+						}
+					}
+				}
+			},
+			// 2 => {
+			// 	intermediates = self.routing_table.borrow().next_router_1(current_router, target_router);
+			// 	if intermediates.len() == 1 && routing_info.hops == 0 {
+			// 		non_minimum_intermediates = self.routing_table.borrow().next_router_3(current_router, target_router, topology);
+			// 		for &i in &non_minimum_intermediates {
+			// 			r.extend(self.virtual_channels[1].iter().map(|&vc|CandidateEgress::new(i,vc)));
+			// 		}
+			// 		if non_minimum_intermediates.len() < self.options {
+			// 			for intermediate in intermediates {
+			// 				r.extend((0..num_virtual_channels).map(|vc|CandidateEgress::new(intermediate,vc)));
+			// 			}
+			// 		} 
+			// 	}
+			// 	else {
+			// 		for intermediate in intermediates {
+			// 			if routing_info.hops > 0 {
+			// 				r.extend(self.virtual_channels[0].iter().map(|&vc|CandidateEgress::new(intermediate,vc)));
+			// 			}
+			// 			else {
+			// 				r.extend((0..num_virtual_channels).map(|vc|CandidateEgress::new(intermediate,vc)));
+			// 			}
+			// 		}
+			// 	}
+			// },
+		    // 3 => {
+			// 	r.extend(self.virtual_channels[1].iter().map(|&vc|CandidateEgress::new(intermediate,vc)));
+			// },
+			// 4 => {
+			// 	r.extend(self.virtual_channels[1].iter().map(|&vc|CandidateEgress::new(intermediate,vc)));
+			// },
+			2 => {
+				for path in paths {
+                    if path.len() == 3 {
+                        if let Some(&next_router) = path.get(1) {
+                            for i in 0..num_ports {
+                                if let (Location::RouterPort { router_index, router_port: _ }, _link_class) = topology.neighbour(current_router, i) {
+                                    if router_index == next_router {
+                                        if routing_info.hops == 0 {
+											r.extend((0..num_virtual_channels).map(|vc| CandidateEgress::new(i, vc)));
+										} else {
+											r.extend(self.virtual_channels[0].iter().map(|&vc| CandidateEgress::new(i, vc)));
+										}
+                                    }
+                                }
+                            }
+                        }
+                    } else if path.len() == 5 && routing_info.hops == 0 {
+                        if let Some(&next_router) = path.get(1) {
+                            for i in 0..num_ports {
+                                if let (Location::RouterPort { router_index, router_port: _ }, _link_class) = topology.neighbour(current_router, i) {
+                                    if router_index == next_router {
+                                        r.extend(self.virtual_channels[1].iter().map(|&vc| CandidateEgress::new(i, vc)));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+			},
+			3 => {
+				for path in paths {
+					if path.len() > 1 && path.len() < 5 {
+						if let Some(&next_router) = path.get(1) {
+							for i in 0..num_ports {
+								if let (Location::RouterPort { router_index, router_port: _ }, _link_class) = topology.neighbour(current_router, i) {
+									if router_index == next_router {
+										r.extend(self.virtual_channels[1].iter().map(|&vc|CandidateEgress::new(i,vc)));
+									}
+								}
+							}
+						}
+					}
+				}
+			},
+			4 => {
+				for path in paths {
+					if path.len() > 1 && path.len() < 6 {
+						if let Some(&next_router) = path.get(1) {
+							for i in 0..num_ports {
+								if let (Location::RouterPort { router_index, router_port: _ }, _link_class) = topology.neighbour(current_router, i) {
+									if router_index == next_router {
+										r.extend(self.virtual_channels[1].iter().map(|&vc|CandidateEgress::new(i,vc)));
+									}
+								}
+							}
+						}
+					}
+				}
+            },
+			_ => panic!("Long paths (more than 4 hops) are not supported"),
+		}
+		Ok(RoutingNextCandidates{candidates:r,idempotent:true})
+	}
+	fn initialize_routing_info(&self, routing_info:&RefCell<RoutingInfo>, _topology:&dyn Topology, current_router:usize, _target_router:usize, _target_server:Option<usize>, _rng: &mut StdRng)
+	{
+		routing_info.borrow_mut().selections=Some(vec![self.allowed_updowns as i32]);
+		routing_info.borrow_mut().visited_routers=Some(vec![current_router]);
+		routing_info.borrow_mut().auxiliar= RefCell::new(Some(Box::new(vec![0usize;self.stages])));
+	}
+	fn update_routing_info(&self, routing_info:&RefCell<RoutingInfo>, topology:&dyn Topology, current_router:usize, current_port:usize, target_router:usize, _target_server:Option<usize>,_rng: &mut StdRng)
+	{
+		if let (Location::RouterPort{router_index: _previous_router,router_port:_},link_class)=topology.neighbour(current_router,current_port)
+		{
+			let mut bri=routing_info.borrow_mut();
+			let aux = bri.auxiliar.borrow_mut().take().unwrap();
+			let mut saltos =  aux.downcast_ref::<Vec<usize>>().unwrap().clone();
+			if saltos[link_class] != 0
+			{
+				saltos[link_class] = 0usize;
+				if link_class == 0  && current_router != target_router// now we are in last stage
+				{
+					match bri.selections
+					{
+						Some(ref mut v) =>
+							{
+								let available_updown_deroutes=v[0];
+								if available_updown_deroutes==0
+								{
+									panic!("Bad deroute :(");
+								}
+								v[0]= available_updown_deroutes-1;
+								//println!("Available deroutes v={:?}",v);
+							}
+						None => panic!("selections not initialized"),
+					};
+				}
+			}
+			else
+			{
+				saltos[link_class] = 1usize;
+			}
+
+			bri.auxiliar.replace(Some(Box::new(saltos)));
+			
+			match bri.visited_routers
+			{
+				Some(ref mut v) =>
+				{
+					v.push(current_router);
+				}
+				None => panic!("visited_routers not initialized"),
+			};
+		}
+	}
+	fn initialize(&mut self, topology: &dyn Topology, rng: &mut StdRng) {
+		SourceRouting::initialize(&mut self.ksp, topology, rng);
+	}
+	fn performed_request(&self, _requested:&CandidateEgress, _routing_info:&RefCell<RoutingInfo>, _topology:&dyn Topology, _current_router:usize, _target_router:usize, _target_server:Option<usize>, _num_virtual_channels:usize, _rng:&mut StdRng)
+	{
+	}
+	fn statistics(&self, _cycle:Time) -> Option<ConfigurationValue>
+	{
+		return None;
+	}
+	fn reset_statistics(&mut self, _next_cycle:Time)
+	{
+	}
+}
+impl UpDownDeroutingLazy {
+    pub fn new(arg: RoutingBuilderArgument) -> UpDownDeroutingLazy {
+        let mut allowed_updowns = None;
+        let mut stages = 1usize;
+        let mut virtual_channels = None;
+		//let mut adaptive = 0usize;
+		let mut options = None;
+
+        if let &ConfigurationValue::Object(ref cv_name, ref cv_pairs) = arg.cv {
+            if cv_name != "UpDownDeroutingLazy" {
+                panic!("A UpDownDeroutingLazy must be created from a `UpDownDeroutingLazy` object not `{}`", cv_name);
+            }
+            for &(ref name, ref value) in cv_pairs {
+                match AsRef::<str>::as_ref(&name) {
+                    "allowed_updowns" => match value {
+                        &ConfigurationValue::Number(f) => allowed_updowns = Some(f as usize),
+                        _ => panic!("bad value for allowed_deroutes"),
+                    },
+                    "stages" => match value {
+                        &ConfigurationValue::Number(f) => stages = f as usize,
+                        _ => (),
+                    },
+                    "virtual_channels" => match value {
+                        ConfigurationValue::Array(f) => virtual_channels = Some(f.into_iter().map(|a| a.as_array().unwrap().into_iter().map(|b| b.as_usize().unwrap()).collect()).collect()),
+                        _ => (),
+                    },
+					// "adaptive" => match value {
+					// 	&ConfigurationValue::Number(f) => adaptive = f as usize,
+					// 	_ => (),
+					// },
+					"options" => match value {
+						&ConfigurationValue::Number(f) => options = Some(f as usize),
+						_ => (),
+					},
+                    "legend_name" => (),
+                    _ => panic!("Nothing to do with field {} in UpDownDeroutingLazy", name),
+                }
+            }
+        } else {
+            panic!("Trying to create a UpDownDeroutingLazy from a non-Object");
+        }
+
+        let allowed_updowns = allowed_updowns.expect("There were no allowed_deroutes");
+
+        let virtual_channels = match virtual_channels {
+            Some(v) => v,
+            None => {
+				let a= vec![0;allowed_updowns];
+				a.iter().enumerate().map(|(i,_vc)|vec![i]).collect::<Vec<Vec<usize>>>()
+			}
+        };
+
+		// if adaptive == 1 && options.is_none() {
+        //     panic!("The 'options' parameter must be provided when 'adaptive' is set to 1");
+        // }
+
+		// KShortestPaths configuration
+		let arg = RoutingBuilderArgument {
+            cv: &ConfigurationValue::Object(
+                "KShortestPaths".to_string(),
+                vec![
+					("amount_of_paths".to_string(), ConfigurationValue::Number(options.expect("options must be provided") as f64)),
+                    ("method".to_string(), ConfigurationValue::Object("Truncate".to_string(), vec![])),
+                ],
+            ),
+			plugs: &Plugs::default(),
+        };
+
+        UpDownDeroutingLazy {
+            allowed_updowns,
+            virtual_channels,
+            stages,
+			// adaptive,
+			options: options.unwrap_or(0),
+			ksp: KShortestPaths::new(arg),
+        }
+    }
 }
 
 #[cfg(test)]
