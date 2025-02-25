@@ -526,7 +526,8 @@ impl ExplicitUpDown
 	}
 }
 
-///Routing for indirect networks which follows up-down routes adaptively.
+///Routing for indirect networks which follows up-down routes adaptively. 
+// With limited utility as it contemplates only 5 situantions: distance of 0, 1, 2, 3 and 4 hops.
 #[derive(Debug)]
 pub struct UpDownDeroutingLazy
 {
@@ -583,33 +584,6 @@ impl Routing for UpDownDeroutingLazy
 				}
 			},
 			2 => {
-				// for path in paths {
-                //     if path.len() == 3 { // If the path cosists of 2 hops
-                //         if let Some(&next_router) = path.get(1) {
-                //             for i in 0..num_ports {
-                //                 if let (Location::RouterPort { router_index, router_port: _ }, _link_class) = topology.neighbour(current_router, i) {
-                //                     if router_index == next_router {
-                //                         if routing_info.hops == 0 {
-				// 							r.extend((0..num_virtual_channels).map(|vc| CandidateEgress::new(i, vc)));
-				// 						} else {
-				// 							r.extend(self.virtual_channels[0].iter().map(|&vc| CandidateEgress::new(i, vc)));
-				// 						}
-                //                     }
-                //                 }
-                //             }
-                //         }
-                //     } else if path.len() == 5 && routing_info.hops == 0 { // If the path cosists of 4 hops it is added only if th
-                //         if let Some(&next_router) = path.get(1) {
-                //             for i in 0..num_ports {
-                //                 if let (Location::RouterPort { router_index, router_port: _ }, _link_class) = topology.neighbour(current_router, i) {
-                //                     if router_index == next_router {
-                //                         r.extend(self.virtual_channels[1].iter().map(|&vc| CandidateEgress::new(i, vc)));
-                //                     }
-                //                 }
-                //             }
-                //         }
-                //     }
-                // }
 				let mut min_paths = Vec::new();
                 let mut non_min_paths = Vec::new();
 
@@ -767,6 +741,7 @@ impl Routing for UpDownDeroutingLazy
 	{
 	}
 }
+
 impl UpDownDeroutingLazy {
     pub fn new(arg: RoutingBuilderArgument) -> UpDownDeroutingLazy {
         let mut allowed_updowns = None;
