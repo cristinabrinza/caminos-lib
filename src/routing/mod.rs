@@ -446,7 +446,7 @@ pub fn new_routing(arg: RoutingBuilderArgument) -> Box<dyn Routing>
 			"ChannelMap" => Box::new(ChannelMap::new(arg)),
 			"Dragonfly2Colors" => Box::new(crate::topology::dragonfly::Dragonfly2ColorsRouting::new(arg)),
 			"UpDownDerouting" => Box::new(UpDownDerouting::new(arg)),
-			"UpDownDeroutingLazy" => Box::new(UpDownDeroutingLazy::new(arg)),
+			"UpDownDerouting2Levels" => Box::new(UpDownDerouting2Levels::new(arg)),
 			"KShortestPaths" => Box::new(KShortestPaths::new(arg)),
 			"MegaflyAD" => Box::new(MegaflyAD::new(arg)),
 			"AdaptiveStart" => Box::new(AdaptiveStart::new(arg)),
@@ -517,48 +517,39 @@ impl<R:SourceRouting+Debug> Routing for R
 				//if distance-1==topology.distance(router_index,target_router)
 				if router_index==next_router
 				{
-					// if let Some(ref path) = routing_info.selected_path {
-					// 	println!(
-					// 		"Ruta seleccionada para router {:?} con next_router {}, distancia {} y hops {}", 
-					// 		path, next_router, distance, routing_info.hops
-					// 	);
-					// } else {
-					// 	println!("No se ha seleccionado ninguna ruta.");
-					// }
-					if distance > 2 {
-						// nuevo candidato
-						let candidate = CandidateEgress::new(i, 1);
-						r.push(candidate.clone());
-						// imprime los campos del nuevo candidato
-						println!("Nuevo candidato: {:?} con distancia {} y hops {}", candidate, distance, routing_info.hops);
-					} else if distance == 2 {
-						if routing_info.hops == 0 {
-							r.extend((0..num_virtual_channels).map(|vc|{
-								let mut candidate = CandidateEgress::new(i, vc);
-								candidate.estimated_remaining_hops = Some(remain);
-								println!("Nuevo candidato: {:?} con distancia {} y hops {}", candidate, distance, routing_info.hops);
-								candidate
-							}));
-						} else {
-							let candidate = CandidateEgress::new(i, 0);
-							r.push(candidate.clone());
-						}
-					} else if distance == 1 {
-						if routing_info.hops == 3 {
-							let candidate = CandidateEgress::new(i, 0);
-							r.push(candidate.clone());
-						} else {
-							r.extend((0..num_virtual_channels).map(|vc|{
-								let mut candidate = CandidateEgress::new(i, vc);
-								candidate.estimated_remaining_hops = Some(remain);
-								println!("Nuevo candidato: {:?} con distancia {} y hops {}", candidate, distance, routing_info.hops);
-								candidate
-							}));	
-						}
-						// r.extend((0..num_virtual_channels).map(|vc|CandidateEgress::new(i,vc)));
-						// println!("Ruta seleccionada para router {}: {:?} con next_router {}, distancia {} y hops {}", routing_info.selected_path, next_router, distance, routing_info.hops);
-						// println!("Distancia: {}, hops {} y ambos vcs", distance, routing_info.hops);
-					}
+					// if distance > 2 {
+					// 	let candidate = CandidateEgress::new(i, 1);
+					// 	r.push(candidate.clone());
+					// 	println!("Nuevo candidato: {:?} con distancia {} y hops {}", candidate, distance, routing_info.hops);
+					// } else if distance == 2 {
+					// 	if routing_info.hops == 0 {
+					// 		r.extend((0..num_virtual_channels).map(|vc|{
+					// 			let mut candidate = CandidateEgress::new(i, vc);
+					// 			candidate.estimated_remaining_hops = Some(remain);
+					// 			println!("Nuevo candidato: {:?} con distancia {} y hops {}", candidate, distance, routing_info.hops);
+					// 			candidate
+					// 		}));
+					// 	} else {
+					// 		let candidate = CandidateEgress::new(i, 0);
+					// 		r.push(candidate.clone());
+					// 	}
+					// } else if distance == 1 {
+					// 	if routing_info.hops == 3 {
+					// 		let candidate = CandidateEgress::new(i, 0);
+					// 		r.push(candidate.clone());
+					// 	} else {
+					// 		r.extend((0..num_virtual_channels).map(|vc|{
+					// 			let mut candidate = CandidateEgress::new(i, vc);
+					// 			candidate.estimated_remaining_hops = Some(remain);
+					// 			println!("Nuevo candidato: {:?} con distancia {} y hops {}", candidate, distance, routing_info.hops);
+					// 			candidate
+					// 		}));	
+					// 	}
+						r.extend((0..num_virtual_channels).map(|vc|{
+							let mut egress = CandidateEgress::new(i,vc);
+							egress.estimated_remaining_hops = Some(remain);
+							egress
+						}));
 				}
 			}
 		}
