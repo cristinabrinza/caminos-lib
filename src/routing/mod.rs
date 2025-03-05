@@ -43,8 +43,7 @@ pub use self::extra::*;
 pub use self::channel_operations::*;
 pub use self::updown::*;
 pub use self::polarized::Polarized;
-use std::fs::File;
-use std::io::{Write, BufWriter};
+use std::collections::HashMap;
 
 pub mod prelude
 {
@@ -572,11 +571,9 @@ impl<R:SourceRouting+Debug> Routing for R
 				break;
 			}
 		}
-		let file = File::create("rutas.csv").expect("No se pudo crear el archivo");
-		let mut writer = BufWriter::new(file);
-
-		// Escribir encabezado
-		writeln!(writer, "[Source,Target].MinRoutes.NonMinRoutes").unwrap();
+		// HashMap para contar la frecuencia de cada número de rutas mínimas y no mínimas
+		let mut min_routes_count: HashMap<usize, usize> = HashMap::new();
+		let mut non_min_routes_count: HashMap<usize, usize> = HashMap::new();
 
 		for source in 0..leaf_routers {
 			for target in (source + 1)..leaf_routers {
@@ -592,12 +589,19 @@ impl<R:SourceRouting+Debug> Routing for R
 					}
 				}
 
-				// Escribir en archivo CSV
-				writeln!(writer, "[{},{}].{}.{}", source, target, minimum, non_minimum).unwrap();
+				// Contamos cuántas parejas tienen X rutas mínimas
+				*min_routes_count.entry(minimum).or_insert(0) += 1;
+				*non_min_routes_count.entry(non_minimum).or_insert(0) += 1;
 			}
 		}
 
-		println!("Archivo 'rutas.csv' generado con éxito.");
+		// Imprimir en formato CSV para hacer el histograma en Excel
+		println!("NumRoutes,MinCount,NonMinCount");
+		for num_routes in min_routes_count.keys().chain(non_min_routes_count.keys()).copied().collect::<std::collections::BTreeSet<_>>() {
+			let min_count = min_routes_count.get(&num_routes).unwrap_or(&0);
+			let non_min_count = non_min_routes_count.get(&num_routes).unwrap_or(&0);
+			println!("{},{},{}", num_routes, min_count, non_min_count);
+		}
 	}
 }
 

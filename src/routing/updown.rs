@@ -543,6 +543,7 @@ impl RoutingTable {
 	// Funcion que construye una tabla con routers hoja y rutas de distancia de 2 saltos para cada router.
 	pub fn build_table(&mut self, topology: &dyn Topology) { 
 		for source_router in 0..topology.num_routers() { // O(n) donde n es el numero de routers
+			let mut leaf_router = false;
 			for j in 0..topology.ports(source_router) { // O(p) donde p es el numero de puertos del router origen
 				if let Location::RouterPort{router_index: intermediate_router, router_port:_} = topology.neighbour(source_router, j).0 {
 					for k in 0..topology.ports(intermediate_router) { // O(p) donde p es el numero de puertos del router intermedio
@@ -557,8 +558,11 @@ impl RoutingTable {
 					}
 				}
 				else {
-					self.leaf_routers.push(source_router);
+					leaf_router = true;
 				}
+			}
+			if leaf_router {
+				self.leaf_routers.push(source_router);
 			}
 		}
 	}
@@ -566,7 +570,10 @@ impl RoutingTable {
 	// Funcion que obtiene el siguiente router si la distancia entre origen y destino es de 2 saltos.
 	// Busca las rutas donde source_router es el origen y destination_router es el destino.
 	pub fn next_router_distance2(&self, source_router: usize, destination_router: usize, k: usize) -> Vec<usize> {
-		let intermediates = self.paths.get(&(source_router, destination_router)).expect("No routes found for the given source and destination."); // O(1)
+		let intermediates = match self.paths.get(&(source_router, destination_router)) {
+			Some(path) => path,
+			None => return Vec::new(), 
+		};
 		if k != 0 && intermediates.len() > k {
 			return intermediates[..k].to_vec();
 		}
@@ -694,9 +701,6 @@ impl Routing for UpDownDerouting2Levels
 			},
 			2 => {
 				let intermediates = self.routing_table.borrow().next_router_distance2(current_router, target_router, self.options);
-				if intermediates.len() > 10 {
-					panic!("Distance 2: {} intermediates", intermediates.len());
-				}
 				if self.adaptive == 1 {
 					if routing_info.hops == 0 { // In the first up/down stage
 						extend_candidates(&intermediates, 2);
@@ -718,16 +722,10 @@ impl Routing for UpDownDerouting2Levels
 			},
 		    3 => {
 				let intermediates = self.routing_table.borrow().next_router_distance3(current_router, target_router, topology, self.options);
-				if intermediates.len() > 14 {
-					panic!("Distance 3: {} intermediates", intermediates.len());
-				}
 				extend_candidates(&intermediates, 1);
 			},
 			4 => {
 				let intermediates = self.routing_table.borrow().next_router_distance4(current_router, target_router, topology, self.options);
-				if intermediates.len() > 10 {
-					panic!("Distance 4: {} intermediates", intermediates.len());
-				}
 				extend_candidates(&intermediates, 1);
 			},
 			_ => panic!("Distance not supported"),
@@ -787,6 +785,16 @@ impl Routing for UpDownDerouting2Levels
 	}
 	fn initialize(&mut self, topology: &dyn Topology, _rng: &mut StdRng) {
 		self.routing_table.borrow_mut().build_table(topology);
+		let leaf_routers = &self.routing_table.borrow().leaf_routers;
+		let mut count = HashMap::new();
+		for source_router in 0..leaf_routers.len() {
+			for destination_router in (source_router + 1)..leaf_routers.len() {
+				let intermediates = self.routing_table.borrow().next_router_distance2(source_router, destination_router, 6);
+				let intermediates_len = intermediates.len();
+				*count.entry(intermediates_len).or_insert(0) += 1;
+			}
+		}
+		println!("{:?}", count);
 	}
 	fn performed_request(&self, _requested:&CandidateEgress, _routing_info:&RefCell<RoutingInfo>, _topology:&dyn Topology, _current_router:usize, _target_router:usize, _target_server:Option<usize>, _num_virtual_channels:usize, _rng:&mut StdRng)
 	{
