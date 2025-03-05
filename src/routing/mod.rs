@@ -43,6 +43,8 @@ pub use self::extra::*;
 pub use self::channel_operations::*;
 pub use self::updown::*;
 pub use self::polarized::Polarized;
+use std::fs::File;
+use std::io::{Write, BufWriter};
 
 pub mod prelude
 {
@@ -517,34 +519,6 @@ impl<R:SourceRouting+Debug> Routing for R
 				//if distance-1==topology.distance(router_index,target_router)
 				if router_index==next_router
 				{
-					// if distance > 2 {
-					// 	let candidate = CandidateEgress::new(i, 1);
-					// 	r.push(candidate.clone());
-					// 	println!("Nuevo candidato: {:?} con distancia {} y hops {}", candidate, distance, routing_info.hops);
-					// } else if distance == 2 {
-					// 	if routing_info.hops == 0 {
-					// 		r.extend((0..num_virtual_channels).map(|vc|{
-					// 			let mut candidate = CandidateEgress::new(i, vc);
-					// 			candidate.estimated_remaining_hops = Some(remain);
-					// 			println!("Nuevo candidato: {:?} con distancia {} y hops {}", candidate, distance, routing_info.hops);
-					// 			candidate
-					// 		}));
-					// 	} else {
-					// 		let candidate = CandidateEgress::new(i, 0);
-					// 		r.push(candidate.clone());
-					// 	}
-					// } else if distance == 1 {
-					// 	if routing_info.hops == 3 {
-					// 		let candidate = CandidateEgress::new(i, 0);
-					// 		r.push(candidate.clone());
-					// 	} else {
-					// 		r.extend((0..num_virtual_channels).map(|vc|{
-					// 			let mut candidate = CandidateEgress::new(i, vc);
-					// 			candidate.estimated_remaining_hops = Some(remain);
-					// 			println!("Nuevo candidato: {:?} con distancia {} y hops {}", candidate, distance, routing_info.hops);
-					// 			candidate
-					// 		}));	
-					// 	}
 						r.extend((0..num_virtual_channels).map(|vc|{
 							let mut egress = CandidateEgress::new(i,vc);
 							egress.estimated_remaining_hops = Some(remain);
@@ -569,24 +543,61 @@ impl<R:SourceRouting+Debug> Routing for R
 			//let path_collection = &self.paths[current_router][target_router];
 			let path_collection = self.get_paths(current_router,target_router);
 			
-			//println!("path_collection.len={} for source={} target={}\n",path_collection.len(),current_router,target_router);
 			if path_collection.is_empty()
 			{
 				panic!("No path found from router {} to router {}",current_router,target_router);
 			}
 			let r=rng.gen_range(0..path_collection.len());
 			routing_info.borrow_mut().selected_path=Some(path_collection[r].clone());
-			// imprime las paths
-			// for path in path_collection.iter(){
-			// 	println!("Ruta para router {}: {:?}", current_router, path);
-			// }
-			// // imprime la ruta seleccionada
-			// println!("Ruta seleccionada para router {}: {:?}", current_router, path_collection[r]);
 		}
 	}
 	fn initialize(&mut self, topology:&dyn Topology, rng: &mut StdRng)
 	{
 		self.initialize(topology,rng);
+		let mut leaf_routers = 0;
+
+		// Calcula la cantidad de routers hoja
+		for i in 0..topology.num_routers() {
+			let mut connected = false;
+		
+			for j in 0..topology.ports(i) {
+				if let (Location::ServerPort(_server), _link_class) = topology.neighbour(i, j) {
+					leaf_routers+=1;
+					connected = true;
+					break;
+				}
+			}
+		
+			if !connected {
+				break;
+			}
+		}
+		let file = File::create("rutas.csv").expect("No se pudo crear el archivo");
+		let mut writer = BufWriter::new(file);
+
+		// Escribir encabezado
+		writeln!(writer, "[Source,Target].MinRoutes.NonMinRoutes").unwrap();
+
+		for source in 0..leaf_routers {
+			for target in (source + 1)..leaf_routers {
+				let path_collection = self.get_paths(source, target);
+				let mut minimum = 0;
+				let mut non_minimum = 0;
+
+				for path in path_collection.iter() {
+					if path.len() == 3 {
+						minimum += 1;
+					} else if path.len() == 5 {
+						non_minimum += 1;
+					}
+				}
+
+				// Escribir en archivo CSV
+				writeln!(writer, "[{},{}].{}.{}", source, target, minimum, non_minimum).unwrap();
+			}
+		}
+
+		println!("Archivo 'rutas.csv' generado con éxito.");
 	}
 }
 

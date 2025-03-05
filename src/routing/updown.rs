@@ -694,6 +694,9 @@ impl Routing for UpDownDerouting2Levels
 			},
 			2 => {
 				let intermediates = self.routing_table.borrow().next_router_distance2(current_router, target_router, self.options);
+				if intermediates.len() > 10 {
+					panic!("Distance 2: {} intermediates", intermediates.len());
+				}
 				if self.adaptive == 1 {
 					if routing_info.hops == 0 { // In the first up/down stage
 						extend_candidates(&intermediates, 2);
@@ -715,10 +718,16 @@ impl Routing for UpDownDerouting2Levels
 			},
 		    3 => {
 				let intermediates = self.routing_table.borrow().next_router_distance3(current_router, target_router, topology, self.options);
+				if intermediates.len() > 14 {
+					panic!("Distance 3: {} intermediates", intermediates.len());
+				}
 				extend_candidates(&intermediates, 1);
 			},
 			4 => {
 				let intermediates = self.routing_table.borrow().next_router_distance4(current_router, target_router, topology, self.options);
+				if intermediates.len() > 10 {
+					panic!("Distance 4: {} intermediates", intermediates.len());
+				}
 				extend_candidates(&intermediates, 1);
 			},
 			_ => panic!("Distance not supported"),
