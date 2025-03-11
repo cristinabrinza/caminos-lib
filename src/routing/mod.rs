@@ -43,7 +43,7 @@ pub use self::extra::*;
 pub use self::channel_operations::*;
 pub use self::updown::*;
 pub use self::polarized::Polarized;
-use std::collections::HashMap;
+// use std::collections::HashMap;
 
 pub mod prelude
 {
@@ -447,7 +447,7 @@ pub fn new_routing(arg: RoutingBuilderArgument) -> Box<dyn Routing>
 			"ChannelMap" => Box::new(ChannelMap::new(arg)),
 			"Dragonfly2Colors" => Box::new(crate::topology::dragonfly::Dragonfly2ColorsRouting::new(arg)),
 			"UpDownDerouting" => Box::new(UpDownDerouting::new(arg)),
-			"UpDownDerouting2Levels" => Box::new(UpDownDerouting2Levels::new(arg)),
+			"UpDownDeroutingAdaptive" => Box::new(UpDownDeroutingAdaptive::new(arg)),
 			"KShortestPaths" => Box::new(KShortestPaths::new(arg)),
 			"MegaflyAD" => Box::new(MegaflyAD::new(arg)),
 			"AdaptiveStart" => Box::new(AdaptiveStart::new(arg)),
@@ -553,62 +553,57 @@ impl<R:SourceRouting+Debug> Routing for R
 	fn initialize(&mut self, topology:&dyn Topology, rng: &mut StdRng)
 	{
 		self.initialize(topology,rng);
-		let mut leaf_routers = 0;
+		// let mut leaf_routers = 0;
 
-		// Calcula la cantidad de routers hoja
-		for i in 0..topology.num_routers() {
-			let mut connected = false;
+		// // Calcula la cantidad de routers hoja
+		// for i in 0..topology.num_routers() {
+		// 	let mut connected = false;
 		
-			for j in 0..topology.ports(i) {
-				if let (Location::ServerPort(_server), _link_class) = topology.neighbour(i, j) {
-					leaf_routers+=1;
-					connected = true;
-					break;
-				}
-			}
+		// 	for j in 0..topology.ports(i) {
+		// 		if let (Location::ServerPort(_server), _link_class) = topology.neighbour(i, j) {
+		// 			leaf_routers+=1;
+		// 			connected = true;
+		// 			break;
+		// 		}
+		// 	}
 		
-			if !connected {
-				break;
-			}
-		}
-		// HashMap para contar la frecuencia de cada número de rutas mínimas y no mínimas
-		let mut min_routes_count: HashMap<usize, usize> = HashMap::new();
-		let mut non_min_routes_count: HashMap<usize, usize> = HashMap::new();
+		// 	if !connected {
+		// 		break;
+		// 	}
+		// }
+		// // HashMap para contar la frecuencia de cada número de rutas mínimas y no mínimas
+		// let mut min_routes_count: HashMap<usize, usize> = HashMap::new();
+		// let mut non_min_routes_count: HashMap<usize, usize> = HashMap::new();
 
-		for source in 0..leaf_routers {
-			for target in (source + 1)..leaf_routers {
-				let path_collection = self.get_paths(source, target);
-				let mut minimum = 0;
-				let mut non_minimum = 0;
+		// for source in 0..leaf_routers {
+		// 	for target in (source + 1)..leaf_routers {
+		// 		let path_collection = self.get_paths(source, target);
+		// 		let mut minimum = 0;
+		// 		let mut non_minimum = 0;
 
-				for path in path_collection.iter() {
-					if path.len() == 3 {
-						minimum += 1;
-					} else if path.len() == 5 {
-						non_minimum += 1;
-					}
-				}
+		// 		for path in path_collection.iter() {
+		// 			if path.len() == 3 {
+		// 				minimum += 1;
+		// 			} else if path.len() == 5 {
+		// 				non_minimum += 1;
+		// 			}
+		// 		}
 
-				// Contamos cuántas parejas tienen X rutas mínimas
-				*min_routes_count.entry(minimum).or_insert(0) += 1;
-				*non_min_routes_count.entry(non_minimum).or_insert(0) += 1;
-			}
-		}
+		// 		// Contamos cuántas parejas tienen X rutas mínimas
+		// 		*min_routes_count.entry(minimum).or_insert(0) += 1;
+		// 		*non_min_routes_count.entry(non_minimum).or_insert(0) += 1;
+		// 	}
+		// }
 
-		// Imprimir en formato CSV para hacer el histograma en Excel
-		println!("NumRoutes,MinCount,NonMinCount");
-		for num_routes in min_routes_count.keys().chain(non_min_routes_count.keys()).copied().collect::<std::collections::BTreeSet<_>>() {
-			let min_count = min_routes_count.get(&num_routes).unwrap_or(&0);
-			let non_min_count = non_min_routes_count.get(&num_routes).unwrap_or(&0);
-			println!("{},{},{}", num_routes, min_count, non_min_count);
-		}
+		// // Imprimir en formato CSV para hacer el histograma en Excel
+		// println!("NumRoutes,MinCount,NonMinCount");
+		// for num_routes in min_routes_count.keys().chain(non_min_routes_count.keys()).copied().collect::<std::collections::BTreeSet<_>>() {
+		// 	let min_count = min_routes_count.get(&num_routes).unwrap_or(&0);
+		// 	let non_min_count = non_min_routes_count.get(&num_routes).unwrap_or(&0);
+		// 	println!("{},{},{}", num_routes, min_count, non_min_count);
+		// }
 	}
 }
-
-
-
-
-
 
 ///Encapsulation of SourceRouting, to allow storing several paths in the packet. And then, have adaptiveness for the first hop.
 #[derive(Debug)]

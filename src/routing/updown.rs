@@ -635,7 +635,7 @@ impl RoutingTable {
 
 ///Routing for indirect networks which follows up-down routes adaptively.
 #[derive(Debug)]
-pub struct UpDownDerouting2Levels
+pub struct UpDownDeroutingAdaptive
 {
 	///Maximum number of non-shortest (deroutes) hops to make.
 	allowed_updowns: usize,
@@ -649,7 +649,7 @@ pub struct UpDownDerouting2Levels
 	options: usize,
 	routing_table: Rc<RefCell<RoutingTable>>,
 }
-impl Routing for UpDownDerouting2Levels
+impl Routing for UpDownDeroutingAdaptive
 {
 	fn next(&self, routing_info: &RoutingInfo, topology: &dyn Topology, current_router: usize, target_router: usize, target_server: Option<usize>, num_virtual_channels: usize, _rng: &mut StdRng) -> Result<RoutingNextCandidates, Error> {
 		let num_ports=topology.ports(current_router);
@@ -807,8 +807,8 @@ impl Routing for UpDownDerouting2Levels
 	{
 	}
 }
-impl UpDownDerouting2Levels {
-    pub fn new(arg: RoutingBuilderArgument) -> UpDownDerouting2Levels {
+impl UpDownDeroutingAdaptive {
+    pub fn new(arg: RoutingBuilderArgument) -> UpDownDeroutingAdaptive {
         let mut allowed_updowns = None;
         let mut stages = 1usize;
         let mut virtual_channels = None;
@@ -817,8 +817,8 @@ impl UpDownDerouting2Levels {
 		let _routing_table = RoutingTable::new();
 
         if let &ConfigurationValue::Object(ref cv_name, ref cv_pairs) = arg.cv {
-            if cv_name != "UpDownDerouting2Levels" {
-                panic!("A UpDownDerouting2Levels must be created from a `UpDownDerouting2Levels` object not `{}`", cv_name);
+            if cv_name != "UpDownDeroutingAdaptive" {
+                panic!("A UpDownDeroutingAdaptive must be created from a `UpDownDeroutingAdaptive` object not `{}`", cv_name);
             }
             for &(ref name, ref value) in cv_pairs {
                 match AsRef::<str>::as_ref(&name) {
@@ -843,11 +843,11 @@ impl UpDownDerouting2Levels {
 						_ => (),
 					},
                     "legend_name" => (),
-                    _ => panic!("Nothing to do with field {} in UpDownDerouting2Levels", name),
+                    _ => panic!("Nothing to do with field {} in UpDownDeroutingAdaptive", name),
                 }
             }
         } else {
-            panic!("Trying to create a UpDownDerouting2Levels from a non-Object");
+            panic!("Trying to create a UpDownDeroutingAdaptive from a non-Object");
         }
 
         let allowed_updowns = allowed_updowns.expect("There were no allowed_deroutes");
@@ -865,7 +865,7 @@ impl UpDownDerouting2Levels {
             panic!("The 'options' parameter must be provided when 'adaptive' is set to 1");
         }
 
-        UpDownDerouting2Levels {
+        UpDownDeroutingAdaptive {
             allowed_updowns,
             virtual_channels,
             stages,

@@ -387,7 +387,7 @@ impl SourceRouting for KShortestPaths
 					for target in 0..n
 					{
 						let mut count=0;
-						for d in 0..diam+1
+						for d in 0..path_table.len()
 						{
 							//self.paths[source][target]=path_table[d][source][target].clone();
 							//path_table[d][source][target].clear();
