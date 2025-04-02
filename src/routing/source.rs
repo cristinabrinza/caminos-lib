@@ -7,7 +7,7 @@ use crate::topology::prelude::*;
 
 
 /// !!! only for internal use !!!
-///Build a table containing all the paths up o length `maximum_length`.
+///Build a table containing all the paths up of length `maximum_length`.
 ///`path_table[length-1][source][target][path_index][hop_index]=router_index`.
 fn compute_path_table(topology:&dyn Topology, maximum_length:usize, only_minimal:bool, amount_to_search:Option<usize>) -> Vec<Vec<Vec<Vec<Vec<usize>>>>>
 {
@@ -330,6 +330,8 @@ pub struct KShortestPaths
 	paths: Vec<Vec<Vec<Vec<usize>>>>,
 	///To choose which k paths to have in the pool.
 	method: KSPMethod,
+	///(Optional): The maximum length path to consider.
+	max_length: usize,
 }
 
 /// !!! only for internal use !!!
@@ -370,6 +372,10 @@ impl SourceRouting for KShortestPaths
 	fn initialize(&mut self, topology:&dyn Topology, rng: &mut StdRng)
 	{
 		let diam=topology.diameter();
+		if self.max_length == 0
+		{
+			self.max_length = diam*2;
+		}
 		let n=topology.num_routers();
 		self.paths=vec![vec![vec![];n];n];
 		use KSPMethod::*;
@@ -381,7 +387,7 @@ impl SourceRouting for KShortestPaths
 		match self.method
 		{
 			Truncate | Randomize => {
-				let mut path_table=compute_path_table(topology,diam*2,false,Some(self.amount_of_paths));
+				let mut path_table=compute_path_table(topology,self.max_length,false,Some(self.amount_of_paths));
 				for source in 0..n
 				{
 					for target in 0..n
@@ -525,6 +531,7 @@ impl KShortestPaths
 		//let mut servers_per_router=None;
 		let mut amount_of_paths=None;
 		let mut method = None;
+		let mut max_length = 0usize;
 		if let &ConfigurationValue::Object(ref cv_name, ref cv_pairs)=arg.cv
 		{
 			if cv_name!="KShortestPaths"
@@ -553,6 +560,11 @@ impl KShortestPaths
 						&ConfigurationValue::Object(ref method_cv_name, ref _method_cv_pairs) => method=Some(KSPMethod::new(method_cv_name).unwrap_or_else(|_|panic!("illegal name {} for KSP method",method_cv_name))),
 						_ => panic!("bad value for method"),
 					},
+					"max_length" => match value
+					{
+						&ConfigurationValue::Number(f) => max_length=f as usize,
+						_ => panic!("bad value for max_length"),
+					}
 					"legend_name" => (),
 					_ => panic!("Nothing to do with field {} in KShortestPaths",name),
 				}
@@ -568,6 +580,7 @@ impl KShortestPaths
 			amount_of_paths,
 			paths: vec![],
 			method,
+			max_length,
 		}
 	}
 	pub fn new_adaptive(arg: RoutingBuilderArgument) -> SourceAdaptiveRouting
@@ -577,6 +590,7 @@ impl KShortestPaths
 		let mut amount_of_paths=None;
 		let mut method = None;
 		let mut adaptive_amount=None;
+		let mut max_length=None;
 		if let &ConfigurationValue::Object(ref cv_name, ref cv_pairs)=arg.cv
 		{
 			if cv_name!="KShortestPathsAdaptive"
@@ -609,6 +623,11 @@ impl KShortestPaths
 					{
 						&ConfigurationValue::Number(f) => adaptive_amount=Some(f as usize),
 						_ => panic!("bad value for adaptive_amount"),
+					},
+					"max_length" => match value
+					{
+						&ConfigurationValue::Number(f) => max_length=Some(f as usize),
+						_ => panic!("bad value for max_length"),
 					}
 					"legend_name" => (),
 					_ => panic!("Nothing to do with field {} in KShortestPathsAdaptive",name),
@@ -626,6 +645,7 @@ impl KShortestPaths
 			amount_of_paths,
 			paths: vec![],
 			method,
+			max_length: max_length.unwrap_or(0),
 		};
 		SourceAdaptiveRouting{
 			routing: Box::new(routing),

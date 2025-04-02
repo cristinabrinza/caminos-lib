@@ -704,7 +704,6 @@ impl Routing for SourceAdaptiveRouting
 				selected_indices.shuffle(rng);
 				selected_indices.resize_with(self.amount,||unreachable!());
 			}
-			println!("Selected indices: {:?}",selected_indices);
 			routing_info.borrow_mut().selections=Some(selected_indices);
 		}
 	}
