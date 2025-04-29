@@ -785,16 +785,6 @@ impl Routing for UpDownDeroutingAdaptive
 	}
 	fn initialize(&mut self, topology: &dyn Topology, _rng: &mut StdRng) {
 		self.routing_table.borrow_mut().build_table(topology);
-		let leaf_routers = &self.routing_table.borrow().leaf_routers;
-		let mut count = HashMap::new();
-		for source_router in 0..leaf_routers.len() {
-			for destination_router in (source_router + 1)..leaf_routers.len() {
-				let intermediates = self.routing_table.borrow().next_router_distance2(source_router, destination_router, 6);
-				let intermediates_len = intermediates.len();
-				*count.entry(intermediates_len).or_insert(0) += 1;
-			}
-		}
-		println!("{:?}", count);
 	}
 	fn performed_request(&self, _requested:&CandidateEgress, _routing_info:&RefCell<RoutingInfo>, _topology:&dyn Topology, _current_router:usize, _target_router:usize, _target_server:Option<usize>, _num_virtual_channels:usize, _rng:&mut StdRng)
 	{
