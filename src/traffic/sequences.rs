@@ -13,7 +13,6 @@ use crate::pattern::Pattern;
 use crate::topology::Topology;
 use crate::traffic::{new_traffic, TaskTrafficState, Traffic, TrafficBuilderArgument, TrafficError};
 use crate::traffic::TaskTrafficState::{Finished, FinishedGenerating, UnspecifiedWait, WaitingCycle};
-use rand::Rng;
 
 /**
 A sequence of traffics. When a traffic declares itself to be finished moves to the next.
@@ -492,11 +491,16 @@ impl Traffic for MultimodalBurst
 		}
 		true
 	}
-    fn should_generate(&mut self, task:usize, _cycle:Time, rng: &mut StdRng) -> bool
+    fn should_generate(&mut self, task:usize, _cycle:Time, _rng: &mut StdRng) -> bool
 	{
-		let p=self.probability_per_cycle(task);
-		let r=rng.gen_range(0f32..1f32);
-		r<p
+		for (total_remaining,_step_remaining) in self.pending[task].iter()
+		{
+			if *total_remaining > 0
+			{
+				return true;
+			}
+		}
+		false
 	}
 	fn task_state(&self, task:usize, _cycle:Time) -> Option<TaskTrafficState>
 	{
