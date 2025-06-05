@@ -253,7 +253,7 @@ Polarized{
 	/// Include the weight as label, shifted so that the lowest weight is given the label 0. Otherwise it just put a value of 0 for all.
 	include_labels: true,
 	/// Restrict the routes to those that strictly improve the weight function at each step.
-	/// Note that mmany/most topologies benefit from using routes that have a few edges with no change to the weight.
+	/// Note that many/most topologies benefit from using routes that have a few edges with no change to the weight.
 	/// Therefore one should expect too few routes when using this option.
 	/// Strong polarized routes have maximum length of at most 2*diameter.
 	strong: false,
@@ -284,6 +284,22 @@ UpDown{
 }
 ```
 
+### UpDownDeroutingAdaptive
+Designed specifically for 2-level indirect network topologies such as 2-level OFT and RFC. 
+It is a non-minimal routing algorithm that allows packets to take up to 4 hops (thus assuming the network diameter is always maximum 4).
+If the 'adaptive' parameter is not used (0 by default), the algorithm follows minimal paths whenever possible, considering all candidate ports. 
+If assigned a value of 1, it considers the first k routes starting with the minimal ones, where k is the value of the 'options' parameter.
+```ignore
+UpDownDeroutingAdaptive{ 
+	allowed_updowns: 2, //for 2-level topologies always 2
+	virtual_channels: 2, //optional
+	stages: 1, //for 2-level topologies always 1
+	adaptive: 1, //optional as long as 'options' is not used
+	options: 5, //k, optional as long as 'adaptive' is 0
+	legend_name: "UpDownDeroutingAdaptive"
+},
+```
+
 There is a `Mindless` routing without parameters that includes all neighbours as candidates until reaching destination. Can be though as a random walk, if additionally the router would make its decisions randomly.
 
 ## Operations
@@ -298,7 +314,7 @@ Sum{
 	first_allowed_virtual_channels: [0,1],
 	second_allowed_virtual_channels: [2,3,4,5],
 	first_extra_label:0,//optional
-	second_extra_label:10,//optiona
+	second_extra_label:10,//optional
 	legend_name: "minimal with high priority and Valiant with low priority",
 }
 ```
