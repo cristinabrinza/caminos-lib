@@ -14,6 +14,7 @@ use std::process::Command;
 use std::net::TcpStream;
 use std::collections::{HashSet};
 
+#[cfg(feature = "ssh_dependencies")]
 use ssh2::Session;
 use indicatif::{ProgressBar,ProgressStyle};
 
@@ -125,7 +126,7 @@ impl KeyboardInteraction
 		}
 	}
 }
-
+#[cfg(feature = "ssh_dependencies")]
 impl ssh2::KeyboardInteractivePrompt for KeyboardInteraction
 {
 	fn prompt<'a>(&mut self, username:&str, instructions: &str, prompts: &[ssh2::Prompt<'a>]) -> Vec<String>
@@ -475,6 +476,7 @@ pub struct Experiment<'a>
 /// * launch in the future, instead of being inside main.cfg
 /// * runs/{run#,job#}
 /// * binary.results
+
 pub struct ExperimentFiles
 {
 	///The host with the path of these files.
@@ -483,6 +485,7 @@ pub struct ExperimentFiles
 	///Optional username to access the host.
 	pub username: Option<String>,
 	///Whether we have a ssh2 session openened with that host.
+	#[cfg(feature = "ssh_dependencies")]
 	ssh2_session: Option<Session>,
 	//TODO: learn what happens when paths are not UNICODE.
 	//TODO: perhaps it should be possible a ssh:// location. Maybe an URL.
@@ -515,26 +518,38 @@ impl ExperimentFiles
 		if self.cfg_contents.is_none()
 		{
 			let cfg=self.root.as_ref().unwrap().join("main.cfg");
-			if let Some(session) = &self.ssh2_session {
-				//let sftp = session.sftp().expect("error starting sftp");
-				let sftp = session.sftp().map_err(|e|Error::could_not_start_sftp_session(source_location!(),e))?;
-				let mut remote_main_cfg =  sftp.open(&cfg).map_err(|e|Error::could_not_open_remote_file(source_location!(),cfg.to_path_buf(),e))?;
-				//if !panic && remote_main_cfg.is_err() { return Ok(()); }
-				//let mut remote_main_cfg= remote_main_cfg.expect("Could not open remote main.cfg");
-				let mut remote_main_cfg_contents=String::new();
-				remote_main_cfg.read_to_string(&mut remote_main_cfg_contents).expect("Could not read remote main.cfg.");
-				self.cfg_contents = Some(remote_main_cfg_contents);
-			} else {
-				let cfg_contents={
-					let mut cfg_contents = String::new();
-					//let mut cfg_file=File::open(&cfg).expect("main.cfg could not be opened");
-					let mut cfg_file=File::open(&cfg).map_err(|e|Error::could_not_open_file(source_location!(),cfg.to_path_buf(),e))?;
-					cfg_file.read_to_string(&mut cfg_contents).expect("something went wrong reading main.cfg");
-					cfg_contents
-				};
-				self.cfg_contents = Some(cfg_contents);
-				//println!("cfg_contents={:?}",cfg_contents);
+			#[cfg(feature = "ssh_dependencies")]
+			{
+				if let Some(session) = &self.ssh2_session {
+					//let sftp = session.sftp().expect("error starting sftp");
+					let sftp = session.sftp().map_err(|e| Error::could_not_start_sftp_session(source_location!(), e))?;
+					let mut remote_main_cfg = sftp.open(&cfg).map_err(|e| Error::could_not_open_remote_file(source_location!(), cfg.to_path_buf(), e))?;
+					//if !panic && remote_main_cfg.is_err() { return Ok(()); }
+					//let mut remote_main_cfg= remote_main_cfg.expect("Could not open remote main.cfg");
+					let mut remote_main_cfg_contents = String::new();
+					remote_main_cfg.read_to_string(&mut remote_main_cfg_contents).expect("Could not read remote main.cfg.");
+					self.cfg_contents = Some(remote_main_cfg_contents);
+				} else {
+					let cfg_contents = {
+						let mut cfg_contents = String::new();
+						//let mut cfg_file=File::open(&cfg).expect("main.cfg could not be opened");
+						let mut cfg_file = File::open(&cfg).map_err(|e| Error::could_not_open_file(source_location!(), cfg.to_path_buf(), e))?;
+						cfg_file.read_to_string(&mut cfg_contents).expect("something went wrong reading main.cfg");
+						cfg_contents
+					};
+					self.cfg_contents = Some(cfg_contents);
+					//println!("cfg_contents={:?}",cfg_contents);
+				}
 			}
+			#[cfg(not(feature = "ssh_dependencies"))]
+			let cfg_contents = {
+				let mut cfg_contents = String::new();
+				//let mut cfg_file=File::open(&cfg).expect("main.cfg could not be opened");
+				let mut cfg_file = File::open(&cfg).map_err(|e| Error::could_not_open_file(source_location!(), cfg.to_path_buf(), e))?;
+				cfg_file.read_to_string(&mut cfg_contents).expect("something went wrong reading main.cfg");
+				cfg_contents
+			};
+			self.cfg_contents = Some(cfg_contents);
 		}
 		Ok(())
 	}
@@ -567,6 +582,7 @@ impl ExperimentFiles
 		Ok(())
 	}
 	/// Builds the root directory and all parents.
+	#[cfg(feature = "ssh_dependencies")]
 	pub fn build_root_path(&mut self) -> Result<(),Error>
 	{
 		let root=self.root.as_ref().unwrap();
@@ -787,30 +803,59 @@ impl ExperimentFiles
 	pub fn build_packed_results(&mut self)
 	{
 		let packed_results_path = self.root.as_ref().unwrap().join("binary.results");
-		self.packed_results = if let Some(session) = &self.ssh2_session {
-			match session.scp_recv(&packed_results_path)
-			{
-				Ok( (mut remote_binary_results_channel, _stat) ) => {
-					let mut remote_binary_results_contents= vec![];
-					remote_binary_results_channel.read_to_end(&mut remote_binary_results_contents).expect("Could not read remote binary.results");
-					let got = config::config_from_binary(&remote_binary_results_contents,0).expect("something went wrong while deserializing binary.results");
-					match got
-					{
-						ConfigurationValue::Experiments(ref _a) => {
-							//We do not have the `experiments` list in here.
-							//if a.len()!=n {
-							//	panic!("The Experiments stored in binary.results has length {} instead of {} as the number of experiment items",a.len(),n);
-							//}
-						},
-						_ => panic!("A non-Experiments stored on binary.results"),
-					};
-					got
-				},
-				Err(_) => ConfigurationValue::None,
-			}
-		} else {
+		#[cfg(feature = "ssh_dependencies")]
+		{
+			self.packed_results = if let Some(session) = &self.ssh2_session {
+				match session.scp_recv(&packed_results_path)
+				{
+					Ok((mut remote_binary_results_channel, _stat)) => {
+						let mut remote_binary_results_contents = vec![];
+						remote_binary_results_channel.read_to_end(&mut remote_binary_results_contents).expect("Could not read remote binary.results");
+						let got = config::config_from_binary(&remote_binary_results_contents, 0).expect("something went wrong while deserializing binary.results");
+						match got
+						{
+							ConfigurationValue::Experiments(ref _a) => {
+								//We do not have the `experiments` list in here.
+								//if a.len()!=n {
+								//	panic!("The Experiments stored in binary.results has length {} instead of {} as the number of experiment items",a.len(),n);
+								//}
+							},
+							_ => panic!("A non-Experiments stored on binary.results"),
+						};
+						got
+					},
+					Err(_) => ConfigurationValue::None,
+				}
+			} else {
+				let n = self.experiments.len();
+				match File::open(&packed_results_path)
+				{
+					Err(_) => {
+						ConfigurationValue::Experiments((0..n).map(|_| ConfigurationValue::None).collect())
+					},
+					Ok(ref mut file) => {
+						let mut contents = Vec::with_capacity(n);
+						file.read_to_end(&mut contents).expect("something went wrong reading binary.results");
+						let got = config::config_from_binary(&contents, 0).expect("something went wrong while deserializing binary.results");
+						match got
+						{
+							ConfigurationValue::Experiments(ref a) => {
+								if a.len() != n {
+									panic!("The Experiments stored in binary.results has length {} instead of {} as the number of experiment items", a.len(), n);
+								}
+								//println!("\n-----\ngot {} results, {} non-null\n------\n",a.len(),a.iter().filter(|x|**x != ConfigurationValue::None).count());
+							},
+							_ => panic!("A non-Experiments stored on binary.results"),
+						};
+						got
+					},
+				}
+			};
+		}
+		#[cfg(not(feature = "ssh_dependencies"))]
+		{
 			let n = self.experiments.len();
-			match File::open(&packed_results_path)
+			self.packed_results =  match File::open(&packed_results_path)
 			{
 				Err(_) => {
 					ConfigurationValue::Experiments( (0..n).map(|_|ConfigurationValue::None).collect() )
@@ -832,7 +877,7 @@ impl ExperimentFiles
 					got
 				},
 			}
-		};
+		}
 	}
 	/// The directory where to store the generated output files from the Output action.
 	pub fn get_outputs_path(&self) -> PathBuf
@@ -863,6 +908,7 @@ impl ExperimentFiles
 }
 
 /// We have to implement Debug explicitly because Session does not implement Debug.
+// #[cfg(feature = "ssh_dependencies")]
 impl Debug for ExperimentFiles
 {
 	fn fmt(&self, formatter: &mut Formatter<'_>) -> std::result::Result<(), std::fmt::Error>
@@ -870,6 +916,7 @@ impl Debug for ExperimentFiles
 		write!(formatter,"ExperimentFiles{{")?;
 		write!(formatter,"host={:?},",self.host)?;
 		write!(formatter,"username={:?},",self.username)?;
+		#[cfg(feature = "ssh_dependencies")]
 		write!(formatter,"ssh2_session={:?},",
 			if self.ssh2_session.is_some() {
 				"Some session"
@@ -966,6 +1013,7 @@ impl<'a> Experiment<'a>
 			files: ExperimentFiles{
 				host: None,
 				username: None,
+				#[cfg(feature = "ssh_dependencies")]
 				ssh2_session: None,
 				//binary: Some(binary.canonicalize().expect("could not canonicalize the path to the binary.").to_path_buf()),
 				binary_call: Some(binary.to_path_buf()),
@@ -1074,6 +1122,7 @@ impl<'a> Experiment<'a>
 			let mut ef = ExperimentFiles{
 				host: None,
 				username: None,
+				#[cfg(feature = "ssh_dependencies")]
 				ssh2_session: None,
 				binary_call: None,
 				binary: None,
@@ -1228,12 +1277,14 @@ impl<'a> Experiment<'a>
 			{
 				must_draw=false;
 			},
+			#[cfg(feature = "ssh_dependencies")]
 			Action::Pull =>
 			{
 				self.initialize_remote()?;
 				self.remote_files.as_mut().unwrap().build_cfg_contents()?;
 				self.files.compare_cfg(self.remote_files.as_ref().unwrap())?;
 			},
+			#[cfg(feature = "ssh_dependencies")]
 			Action::RemoteCheck =>
 			{
 				self.initialize_remote()?;
@@ -1252,6 +1303,7 @@ impl<'a> Experiment<'a>
 					println!("at remote: {}",line);
 				}
 			},
+			#[cfg(feature = "ssh_dependencies")]
 			Action::Push =>
 			{
 				self.initialize_remote()?;
@@ -1305,6 +1357,7 @@ impl<'a> Experiment<'a>
 			Action::Pack => (),
 			Action::Discard => (),
 			Action::QuickTest => (),
+			Action::Pull | Action::RemoteCheck | Action::Push => todo!(),
 		};
 
 		//Remove mutabiity to prevent mistakes.
@@ -1337,6 +1390,7 @@ impl<'a> Experiment<'a>
 		let mut before_amount_active=0;//We have a local.result with size 0, so we have done something. Perhaps some execution error.
 		let mut delta_amount_slurm=0;
 		let mut delta_completed=0;
+		#[cfg(feature = "ssh_dependencies")]
 		let sftp = self.remote_files.as_ref().map(|f|f.ssh2_session.as_ref().unwrap().sftp().unwrap());
 		let mut progress = ActionProgress::new(&action,end_index-start_index);
 		for (experiment_index,experiment) in self.files.experiments.iter().enumerate().skip(start_index).take(end_index-start_index)
@@ -1599,6 +1653,7 @@ impl<'a> Experiment<'a>
 							job=Job::new();
 						}
 					},
+					#[cfg(feature = "ssh_dependencies")]
 					Action::Pull =>
 					{
 						let (remote_result,remote_result_contents) = 
@@ -1726,8 +1781,12 @@ impl<'a> Experiment<'a>
 							simulation.advance();
 						}
 					},
-					Action::Output | Action::RemoteCheck | Action::Push | Action::SlurmCancel | Action::Shell | Action::Pack | Action::Discard =>
+					Action::Output | Action::RemoteCheck | Action::SlurmCancel | Action::Shell | Action::Pack | Action::Discard =>
 					{
+					},
+					#[cfg(not(feature = "ssh_dependencies"))]
+					Action::Pull | Action::RemoteCheck | Action::Push =>{
+						panic!("shouldnt reach here. Look at ssh_dependencies feature")
 					},
 				};
 			}
@@ -1951,6 +2010,7 @@ impl<'a> Experiment<'a>
 	}
 	///Tries to initiate a ssh session with the remote host.
 	///Will ask a pasword via keyboard.
+	#[cfg(feature = "ssh_dependencies")]
 	fn initialize_remote(&mut self) -> Result<(),Error>
 	{
 		let remote_path = self.files.root.as_ref().unwrap().join("remote");
@@ -2024,6 +2084,7 @@ impl<'a> Experiment<'a>
 							self.remote_files = Some(ExperimentFiles {
 								host,
 								username,
+								#[cfg(feature = "ssh_dependencies")]
 								ssh2_session: None,
 								binary_call: None,
 								binary: binary.map(|value|Path::new(&value).to_path_buf()),

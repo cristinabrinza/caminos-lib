@@ -34,7 +34,7 @@ getopts = "0.2"
 chrono = "0.4"
 
 #Accessing remote hosts.
-ssh2 = "0.9"
+ssh2 = { version ="0.9", optional = true }
 
 #Ask password by terminal.
 rpassword = "6.0"
@@ -78,4 +78,5 @@ default = []
 #default = ["raw_packet"]
 raw_packet =[]
 slab_packet = ["slab"]
+ssh_dependencies = ["dep:ssh2"]
 
