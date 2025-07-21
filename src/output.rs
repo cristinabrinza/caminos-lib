@@ -7,7 +7,6 @@ see [`create_output`] for documentation on the configuration syntax of this file
 
 */
 
-use crate::experiments::ExperimentFiles;
 use std::fs::{self,File};
 use std::io::{Write};
 use std::cmp::Ordering;

@@ -344,7 +344,7 @@ impl Job
 
 	fn add_execution(&mut self, execution_id: usize, binary:&Path, execution_path_str: &str)
 	{
-		let job_line=format!("echo execution {}\n/bin/date\n{} {}/local.cfg --results={}/local.result",execution_id,binary.display(),execution_path_str,execution_path_str);
+		let job_line=format!("echo execution {}\n/bin/date\n{} {}/local.cfg --results={}/local.result &",execution_id,binary.display(),execution_path_str,execution_path_str);
 		self.execution_code_vec.push(job_line);
 		self.execution_id_vec.push(execution_id);
 	}
@@ -364,7 +364,8 @@ impl Job
 {mem_str}
 sync
 {job_lines}
-",prefix=prefix,slurm_time=slurm_options.time,mem_str=mem_str,job_lines=job_lines).unwrap();
+wait",
+	 	prefix=prefix,slurm_time=slurm_options.time,mem_str=mem_str,job_lines=job_lines).unwrap();
 	}
 
 	fn launch_slurm_script(&self, directory:&Path,script_name:&str, slurm_options:&SlurmOptions) -> Result<usize,Error>
@@ -547,9 +548,8 @@ impl ExperimentFiles
 				//let mut cfg_file=File::open(&cfg).expect("main.cfg could not be opened");
 				let mut cfg_file = File::open(&cfg).map_err(|e| Error::could_not_open_file(source_location!(), cfg.to_path_buf(), e))?;
 				cfg_file.read_to_string(&mut cfg_contents).expect("something went wrong reading main.cfg");
-				cfg_contents
+				self.cfg_contents = Some(cfg_contents);
 			};
-			self.cfg_contents = Some(cfg_contents);
 		}
 		Ok(())
 	}
@@ -1353,11 +1353,11 @@ impl<'a> Experiment<'a>
 				}
 				scancel.output().map_err(|e|Error::command_not_found(source_location!(),"scancel".to_string(),e))?;
 			},
-			Action::Shell => (),
-			Action::Pack => (),
-			Action::Discard => (),
-			Action::QuickTest => (),
-			Action::Pull | Action::RemoteCheck | Action::Push => todo!(),
+			// Action::Shell => (),
+			// Action::Pack => (),
+			// Action::Discard => (),
+			// Action::QuickTest => (),
+			_ => todo!(),
 		};
 
 		//Remove mutabiity to prevent mistakes.
@@ -1781,7 +1781,7 @@ impl<'a> Experiment<'a>
 							simulation.advance();
 						}
 					},
-					Action::Output | Action::RemoteCheck | Action::SlurmCancel | Action::Shell | Action::Pack | Action::Discard =>
+					Action::Output | Action::RemoteCheck | Action::Push | Action::SlurmCancel | Action::Shell | Action::Pack | Action::Discard =>
 					{
 					},
 					#[cfg(not(feature = "ssh_dependencies"))]
@@ -2237,7 +2237,9 @@ impl ActionProgress
 	pub fn new(action:&Action,size:usize)->ActionProgress
 	{
 		let bar = ProgressBar::new(size as u64);
-		bar.set_style(ProgressStyle::default_bar().template("{prefix} [{elapsed_precise}] {bar:30.blue/white.dim} {pos:5}/{len:5} {msg}"));
+		let style = ProgressStyle::default_bar();
+		let style = style.template("{prefix} [{elapsed_precise}] {bar:30.blue/white.dim} {pos:5}/{len:5} {msg}").expect("The style of the bar");
+		bar.set_style(style);
 		match action
 		{
 			Action::Pull => bar.set_prefix("pulling files"),
