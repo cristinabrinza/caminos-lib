@@ -333,3 +333,84 @@ impl Polarized
 	}
 }
 
+#[derive(Debug)]
+pub struct FilteredPolarized
+{
+	/// The routing to filter.
+	routing: Box<dyn Routing>,
+	/// The maximum distance to consider for candidates.
+	max_distance: usize,
+}
+
+impl Routing for FilteredPolarized {
+	fn next(&self, routing_info:&RoutingInfo, topology:&dyn Topology, current_router:usize, target_router: usize, target_server:Option<usize>, num_virtual_channels:usize, rng: &mut StdRng) -> Result<RoutingNextCandidates,Error>
+	{
+		let distance=topology.distance(current_router,target_router);
+		if distance==0
+		{
+			let target_server = target_server.expect("target server was not given.");
+			for i in 0..topology.ports(current_router)
+			{
+				//println!("{} -> {:?}",i,topology.neighbour(current_router,i));
+				if let (Location::ServerPort(server),_link_class)=topology.neighbour(current_router,i)
+				{
+					if server==target_server
+					{
+						//return (0..num_virtual_channels).map(|vc|(i,vc)).collect();
+						let r=(0..num_virtual_channels).map(|vc|CandidateEgress::new(i,vc)).collect();
+						return Ok(RoutingNextCandidates{candidates:r,idempotent:true});
+					}
+				}
+			}
+			unreachable!();
+		} else {
+			let candidates = self.routing.next(routing_info, topology, current_router, target_router, target_server, num_virtual_channels, rng)?;
+			let mut filtered_candidates = Vec::new();
+			for candidate in candidates.candidates {
+				let port = candidate.port;
+				if let (Location::RouterPort{router_index,router_port:_},_link_class)=topology.neighbour(current_router,port)
+				{
+					let distance = topology.distance(router_index, target_router);
+					if distance < self.max_distance {
+						filtered_candidates.push(candidate);
+					}
+				} 
+			}
+			Ok(RoutingNextCandidates{candidates:filtered_candidates,idempotent:candidates.idempotent})
+		}
+	}
+	fn initialize_routing_info(&self, routing_info: &RefCell<RoutingInfo>, topology: &dyn Topology, current_router: usize, target_router: usize, target_server: Option<usize>, rng: &mut StdRng) {
+        // Delegar la inicialización al routing Polar
+        self.routing.initialize_routing_info(routing_info, topology, current_router, target_router, target_server, rng);
+    }
+	fn update_routing_info(&self, routing_info: &RefCell<RoutingInfo>, topology: &dyn Topology, current_router: usize, current_port: usize, target_router: usize, target_server: Option<usize>, rng: &mut StdRng) {
+		// Delegar la actualización al routing Polar
+		self.routing.update_routing_info(routing_info, topology, current_router, current_port, target_router, target_server, rng);
+	}
+	fn initialize(&mut self, topology: &dyn Topology, rng: &mut StdRng) {
+		self.routing.initialize(topology, rng);
+	}
+	fn performed_request(&self, requested:&CandidateEgress, routing_info:&RefCell<RoutingInfo>, topology:&dyn Topology, current_router:usize, target_router:usize, target_server:Option<usize>, num_virtual_channels:usize, rng:&mut StdRng)
+	{
+		self.routing.performed_request(requested, routing_info, topology, current_router, target_router, target_server, num_virtual_channels, rng);
+	}
+}
+
+impl FilteredPolarized {
+	pub fn new(arg: RoutingBuilderArgument) -> FilteredPolarized
+	{
+		let mut routing=None;
+		let mut max_distance=None;
+		
+		match_object_panic!(arg.cv,"FilteredPolarized",value,
+			"routing" => routing=Some(new_routing(RoutingBuilderArgument{cv:value,..arg})),
+			"max_distance" => max_distance=Some(value.as_usize().expect("bad value for max_distance")),
+		);
+		let routing=routing.expect("There were no routing");
+		
+		FilteredPolarized{
+			routing,
+			max_distance: max_distance.expect("There were no max_distance"),
+		}
+	}
+}

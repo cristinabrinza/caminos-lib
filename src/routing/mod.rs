@@ -42,7 +42,7 @@ pub use self::basic::*;
 pub use self::extra::*;
 pub use self::channel_operations::*;
 pub use self::updown::*;
-pub use self::polarized::Polarized;
+pub use self::polarized::{Polarized,FilteredPolarized};
 // use std::collections::HashMap;
 
 pub mod prelude
@@ -451,6 +451,7 @@ pub fn new_routing(arg: RoutingBuilderArgument) -> Box<dyn Routing>
 			"Valiant" => Box::new(Valiant::new(arg)),
 			"ValiantDOR" => Box::new(ValiantDOR::new(arg)),
 			"Polarized" => Box::new(Polarized::new(arg)),
+			"FilteredPolarized" => Box::new(FilteredPolarized::new(arg)),
 			"Sum" => Box::new(SumRouting::new(arg)),
 			"Mindless" => Box::new(Mindless::new(arg)),
 			"WeighedShortest" => Box::new(WeighedShortest::new(arg)),
