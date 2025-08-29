@@ -366,12 +366,13 @@ impl Routing for FilteredPolarized {
 		} else {
 			let candidates = self.routing.next(routing_info, topology, current_router, target_router, target_server, num_virtual_channels, rng)?;
 			let mut filtered_candidates = Vec::new();
+			
 			for candidate in candidates.candidates {
 				let port = candidate.port;
 				if let (Location::RouterPort{router_index,router_port:_},_link_class)=topology.neighbour(current_router,port)
 				{
 					let distance = topology.distance(router_index, target_router);
-					if distance < self.max_distance {
+					if routing_info.hops + distance < self.max_distance {
 						filtered_candidates.push(candidate);
 					}
 				} 
@@ -380,11 +381,9 @@ impl Routing for FilteredPolarized {
 		}
 	}
 	fn initialize_routing_info(&self, routing_info: &RefCell<RoutingInfo>, topology: &dyn Topology, current_router: usize, target_router: usize, target_server: Option<usize>, rng: &mut StdRng) {
-        // Delegar la inicialización al routing Polar
         self.routing.initialize_routing_info(routing_info, topology, current_router, target_router, target_server, rng);
     }
 	fn update_routing_info(&self, routing_info: &RefCell<RoutingInfo>, topology: &dyn Topology, current_router: usize, current_port: usize, target_router: usize, target_server: Option<usize>, rng: &mut StdRng) {
-		// Delegar la actualización al routing Polar
 		self.routing.update_routing_info(routing_info, topology, current_router, current_port, target_router, target_server, rng);
 	}
 	fn initialize(&mut self, topology: &dyn Topology, rng: &mut StdRng) {
