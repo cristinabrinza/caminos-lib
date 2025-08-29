@@ -628,7 +628,7 @@ impl Traffic for MultimodalBurst
 		}
 		false
 	}
-	fn task_state(&self, task:usize, _cycle:Time) -> Option<TaskTrafficState>
+	fn task_state(&mut self, task:usize, _cycle:Time) -> Option<TaskTrafficState>
 	{
 		if self.pending[task].iter().any(|(total_remaining,_step_remaining)| *total_remaining > 0 ) {
 			Some(TaskTrafficState::Generating)

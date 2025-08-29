@@ -15,7 +15,7 @@ use crate::config_parser::ConfigurationValue;
 use crate::routing::prelude::*;
 use crate::topology::{Topology,NeighbourRouterIteratorItem,Location};
 use crate::matrix::Matrix;
-use crate::pattern::Pattern;
+use crate::general_pattern::pattern::Pattern;
 use core::cell::RefCell;
 use std::collections::HashMap;
 use crate::Rc;
