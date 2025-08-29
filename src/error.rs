@@ -62,6 +62,7 @@ pub enum ErrorKind
 		variable: String,
 		var_error: std::env::VarError,
 	},
+	#[cfg(feature = "ssh_dependencies")]
 	CouldNotStartSftpSession{
 		error:ssh2::Error,
 	},
@@ -69,6 +70,7 @@ pub enum ErrorKind
 		filepath: PathBuf,
 		error:std::io::Error,
 	},
+	#[cfg(feature = "ssh_dependencies")]
 	CouldNotOpenRemoteFile{
 		filepath: PathBuf,
 		error:ssh2::Error,
@@ -79,6 +81,7 @@ pub enum ErrorKind
 	IllFormedConfiguration{
 		value: ConfigurationValue,
 	},
+	#[cfg(feature = "ssh_dependencies")]
 	AuthenticationFailed{
 		error: ssh2::Error,
 	},
@@ -91,6 +94,7 @@ pub enum ErrorKind
 		error: std::io::Error,
 	},
 	/// Some general error in a remote filesystem.
+	#[cfg(feature = "ssh_dependencies")]
 	RemoteFileSystemError{
 		error:ssh2::Error,
 	},
@@ -176,6 +180,7 @@ impl Error
 			message:None,
 		}
 	}
+	#[cfg(feature = "ssh_dependencies")]
 	pub fn could_not_start_sftp_session(source_location:SourceLocation,error:ssh2::Error)->Error
 	{
 		Error{
@@ -197,6 +202,7 @@ impl Error
 			message:None,
 		}
 	}
+	#[cfg(feature = "ssh_dependencies")]
 	pub fn could_not_open_remote_file(source_location:SourceLocation,filepath:PathBuf,error:ssh2::Error)->Error
 	{
 		Error{
@@ -228,6 +234,7 @@ impl Error
 			message:None,
 		}
 	}
+	#[cfg(feature = "ssh_dependencies")]
 	pub fn authentication_failed(source_location:SourceLocation,error:ssh2::Error)->Error
 	{
 		Error{
@@ -259,6 +266,7 @@ impl Error
 			message:None,
 		}
 	}
+	#[cfg(feature = "ssh_dependencies")]
 	pub fn remote_file_system_error(source_location:SourceLocation,error:ssh2::Error)->Error
 	{
 		Error{
@@ -329,6 +337,7 @@ impl Display for ErrorKind
 			{
 				writeln!(formatter,"MissingEnvironmentVariable error: the environment variable {} could not be accessed\nvar_error: {}",variable,var_error)?;
 			},
+			#[cfg(feature = "ssh_dependencies")]
 			CouldNotStartSftpSession{error} =>
 			{
 				writeln!(formatter,"CouldNotStartSftpSession error: The call to ssh2_session.sftp failed.\nssh2_error: {}",error)?;
@@ -337,6 +346,7 @@ impl Display for ErrorKind
 			{
 				writeln!(formatter,"CouldNotOpenFile error: The file {:?} could not be opened.\nio_error: {}",filepath,error)?;
 			},
+			#[cfg(feature = "ssh_dependencies")]
 			CouldNotOpenRemoteFile{filepath,error} =>
 			{
 				writeln!(formatter,"CouldNotOpenRemoteFile error: The file {:?} at a remote host via ssh2 could not be opened.\nssh2_error: {}",filepath,error)?;
@@ -349,6 +359,7 @@ impl Display for ErrorKind
 			{
 				writeln!(formatter,"IllFormedConfiguration error: The following configuration value could not be interpreted:\n{}",value)?;
 			},
+			#[cfg(feature = "ssh_dependencies")]
 			AuthenticationFailed{error} =>
 			{
 				writeln!(formatter,"AuthenticationFailed error: The authentication failed.\nssh2_error: {}",error)?;
@@ -361,6 +372,7 @@ impl Display for ErrorKind
 			{
 				writeln!(formatter,"FileSystemError: Error in the local filesystem.\nerror: {}",error)?;
 			},
+			#[cfg(feature = "ssh_dependencies")]
 			RemoteFileSystemError{error} =>
 			{
 				writeln!(formatter,"RemoteFileSystemError: Error in a remote filesystem.\nerror: {}",error)?;

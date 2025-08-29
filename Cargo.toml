@@ -34,7 +34,7 @@ getopts = "0.2"
 chrono = "0.4"
 
 #Accessing remote hosts.
-ssh2 = "0.9"
+ssh2 = { version ="0.9", optional = true }
 
 #Ask password by terminal.
 rpassword = "6.0"
@@ -43,7 +43,7 @@ rpassword = "6.0"
 rprompt = "1.0"
 
 #For the progress bar.
-indicatif = "0.16"
+indicatif = "0.18"
 
 # Get the ticks per second to interpretate user and system time correctly.
 procfs = "0.12"
@@ -74,8 +74,9 @@ bytemuck = "1.16.1"
 #default = ["rc_packet"]
 #rc_packet = []
 
-default = []
+default = ["ssh_dependencies"]
 #default = ["raw_packet"]
 raw_packet =[]
 slab_packet = ["slab"]
+ssh_dependencies = ["dep:ssh2"]
 

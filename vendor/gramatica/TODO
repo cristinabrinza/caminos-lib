@@ -1,0 +1,9 @@
+
+priority and remove parenthesis
+
+csv example
+#num,str,string 2,string 3,fp
+123,cadena de texto,"escape","escape útil, ¿no?",344
+"13",,,true,2.345
+
+
