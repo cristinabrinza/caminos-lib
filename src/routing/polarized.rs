@@ -119,8 +119,7 @@ impl Routing for Polarized
 				let new_weight:i32 = new_b as i32 - new_a as i32;
 				let condition = new_weight<weight || ( !self.strong
 					//&& self.strong_link_classes.get(link_class).map_or(true,|s|!*s)
-					&& new_weight==weight && if a<b {a<new_a} else {new_b<b} ) 
-					|| (new_weight == weight && (new_a-a) == (new_b-b));
+					&& new_weight==weight && if a<b {a<new_a} else {new_b<b} );
 				if condition
 				{
 					let label=if self.include_labels {new_weight-weight} else {0};//label in {-2,-1,0}. It is shifted later.
